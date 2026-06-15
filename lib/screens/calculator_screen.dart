@@ -217,7 +217,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> with AutomaticKeepA
       Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(gradient: LinearGradient(colors: _calculation!.isEligible ? [Colors.green, Colors.lightGreen] : [Colors.orange, Colors.orangeAccent]), borderRadius: BorderRadius.circular(16)),
         child: Column(children: [Icon(_calculation!.isEligible ? Icons.check_circle : Icons.info, color: Colors.white, size: 48), const SizedBox(height: 12),
           Text(_calculation!.isEligible ? 'eligible'.tr(context) : 'not_eligible'.tr(context), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
-          if (_calculation!.isEligible) ...[const SizedBox(height: 8), Text('${'zakat_due'.tr(context)}: ${_formatCurrency(_calculation!.zakatDue)}', style: const TextStyle(color: Colors.white, fontSize: 20))]]),
+          if (_calculation!.isEligible) ...[
+            const SizedBox(height: 8),
+            Text('${'zakat_due'.tr(context)}: ${_formatCurrency(_calculation!.zakatDue)}', style: const TextStyle(color: Colors.white, fontSize: 20)),
+            const SizedBox(height: 8),
+            _buildRateSourceBadge(context, Provider.of<AppProvider>(context, listen: false)),
+          ]
+        ]),
       ),
       const SizedBox(height: 24),
       Card(child: Padding(padding: const EdgeInsets.all(16.0), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -235,6 +241,38 @@ class _CalculatorScreenState extends State<CalculatorScreen> with AutomaticKeepA
 
   Widget _buildBreakdownRow(String label, double value, [bool isBold = false, Color? color]) {
     return Padding(padding: const EdgeInsets.symmetric(vertical: 8.0), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Expanded(child: Text(label, style: TextStyle(fontWeight: isBold ? FontWeight.bold : FontWeight.normal, fontSize: isBold ? 16 : 14))), Text(_formatCurrency(value), style: TextStyle(fontWeight: isBold ? FontWeight.bold : FontWeight.normal, fontSize: isBold ? 16 : 14, color: color))]));
+  }
+
+  Widget _buildRateSourceBadge(BuildContext context, AppProvider provider) {
+    String label;
+    Color color;
+
+    if (provider.useManualRates) {
+      label = 'Manual Rates Used';
+      color = Colors.white;
+    } else if (provider.metalRates?.isOffline ?? true) {
+      label = 'Offline Rates Used';
+      color = Colors.white70;
+    } else {
+      label = 'Live Rates Used';
+      color = Colors.white;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+          color: color,
+        ),
+      ),
+    );
   }
 
   @override

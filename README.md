@@ -52,14 +52,29 @@ flutter run
 
 ## 🌐 Web Deployment (Vercel)
 
+> Vercel does not build Flutter apps directly. Create the Flutter web output locally, then deploy the generated static files.
+
 ```bash
-# Build locally
+# 1) Build the web app locally
+flutter pub get
 flutter build web --release --base-href /
 
-# Deploy via Vercel CLI
+# 2) Deploy the generated static site from build/web
 npm i -g vercel
 cd build/web
 vercel --prod
+```
+
+### Notes for Vercel
+- Do not expect Vercel to run `flutter build web` on its servers.
+- Build locally first and deploy the static `build/web` output.
+- If you use Git deployment, push your source code and then deploy manually from `build/web`.
+
+### Git update workflow
+```bash
+git add .
+git commit -m "Prepare web deployment docs and Vercel guidance"
+git push origin main
 ```
 
 ---

@@ -13,6 +13,8 @@ class StorageService {
   static const String _notificationsKey = 'notifications_enabled';
   static const String _firstLaunchKey = 'first_launch';
   static const String _countryCodeKey = 'saved_country_code';
+  static const String _useManualRatesKey = 'use_manual_rates';
+  static const String _manualMetalRatesKey = 'manual_metal_rates';
 
   Future<SharedPreferences> _getPrefs() async {
     return await SharedPreferences.getInstance();
@@ -128,6 +130,30 @@ class StorageService {
   Future<bool> getNotificationsEnabled() async {
     final prefs = await _getPrefs();
     return prefs.getBool(_notificationsKey) ?? true;
+  }
+
+  Future<void> setUseManualRates(bool enabled) async {
+    final prefs = await _getPrefs();
+    await prefs.setBool(_useManualRatesKey, enabled);
+  }
+
+  Future<bool> getUseManualRates() async {
+    final prefs = await _getPrefs();
+    return prefs.getBool(_useManualRatesKey) ?? false;
+  }
+
+  Future<void> saveManualMetalRates(MetalRates rates) async {
+    final prefs = await _getPrefs();
+    await prefs.setString(_manualMetalRatesKey, json.encode(rates.toJson()));
+  }
+
+  Future<MetalRates?> getManualMetalRates() async {
+    final prefs = await _getPrefs();
+    final String? jsonString = prefs.getString(_manualMetalRatesKey);
+    if (jsonString != null) {
+      return MetalRates.fromJson(json.decode(jsonString));
+    }
+    return null;
   }
 
   Future<void> clearAllData() async {

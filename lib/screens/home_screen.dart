@@ -167,6 +167,97 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
+  void _showManualRateDialog(BuildContext context) {
+    final provider = Provider.of<AppProvider>(context, listen: false);
+    final manualGold = provider.manualRates?.goldRatePerGram ?? 0.0;
+    final manualSilver = provider.manualRates?.silverRatePerGram ?? 0.0;
+    
+    final goldController = TextEditingController(
+        text: manualGold > 0 
+          ? manualGold.toStringAsFixed(2) 
+          : provider.liveRates?.goldRatePerGram.toStringAsFixed(2) ?? '');
+    final silverController = TextEditingController(
+        text: manualSilver > 0 
+          ? manualSilver.toStringAsFixed(2) 
+          : provider.liveRates?.silverRatePerGram.toStringAsFixed(2) ?? '');
+    bool useManual = provider.useManualRates;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('edit_rates'.tr(context)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SwitchListTile(
+                  title: Text('use_manual_rates'.tr(context)),
+                  value: useManual,
+                  onChanged: (value) {
+                    setDialogState(() => useManual = value);
+                  },
+                  contentPadding: EdgeInsets.zero,
+                ),
+                if (useManual) ...[
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: goldController,
+                    decoration: InputDecoration(
+                      labelText: 'gold_rate'.tr(context),
+                      prefixIcon: const Icon(Icons.star, color: Colors.amber),
+                      suffixText: provider.metalRates?.currency ?? 'INR',
+                    ),
+                    keyboardType: TextInputType.number,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: silverController,
+                    decoration: InputDecoration(
+                      labelText: 'silver_rate'.tr(context),
+                      prefixIcon: const Icon(Icons.circle, color: Colors.grey),
+                      suffixText: provider.metalRates?.currency ?? 'INR',
+                    ),
+                    keyboardType: TextInputType.number,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text('cancel'.tr(context)),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final gold = double.tryParse(goldController.text);
+                final silver = double.tryParse(silverController.text);
+
+                if (useManual && (gold == null || silver == null)) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('invalid_input'.tr(context))),
+                  );
+                  return;
+                }
+
+                await provider.setUseManualRates(useManual);
+                if (useManual && gold != null && silver != null) {
+                  await provider.setManualRates(gold, silver);
+                }
+
+                if (context.mounted) {
+                  Navigator.pop(dialogContext);
+                }
+              },
+              child: Text('save'.tr(context)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<AppProvider>(context);
@@ -250,12 +341,30 @@ class DashboardScreen extends StatelessWidget {
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text('live_rates'.tr(context),
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleLarge
-                          ?.copyWith(fontWeight: FontWeight.bold)),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text('live_rates'.tr(context),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                              overflow: TextOverflow.ellipsis),
+                        ),
+                        const SizedBox(width: 8),
+                        _buildRateSourceBadge(context, provider),
+                        IconButton(
+                          icon: const Icon(Icons.edit, size: 18, color: Colors.teal),
+                          onPressed: () => _showManualRateDialog(context),
+                          tooltip: 'edit_rates'.tr(context),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ],
+                    ),
+                  ),
                   if (metalRates != null)
                     Text(_formatDate(metalRates.lastUpdated),
                         style: Theme.of(context).textTheme.bodySmall),
@@ -500,6 +609,50 @@ class DashboardScreen extends StatelessWidget {
                   style: const TextStyle(
                       fontSize: 16, fontWeight: FontWeight.bold))
             ])));
+  }
+
+  Widget _buildRateSourceBadge(BuildContext context, AppProvider provider) {
+    String label;
+    Color color;
+    IconData icon;
+
+    if (provider.useManualRates) {
+      label = 'Manual';
+      color = Colors.orange;
+      icon = Icons.edit_note;
+    } else if (provider.metalRates?.isOffline ?? true) {
+      label = 'Offline';
+      color = Colors.red;
+      icon = Icons.cloud_off;
+    } else {
+      label = 'Live';
+      color = Colors.green;
+      icon = Icons.cloud_done;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   String _formatDate(DateTime date) => '${date.day}/${date.month}/${date.year}';

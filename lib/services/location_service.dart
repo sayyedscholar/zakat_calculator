@@ -2,13 +2,12 @@ import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
 
 class LocationService {
   /// Fetch location suggestions from Nominatim (OpenStreetMap)
   Future<List<Map<String, dynamic>>> fetchLocationSuggestions(String query) async {
-    if (query.length < 3) {
-      return [];
-    }
+    if (query.length < 3) return [];
 
     try {
       final url = Uri.parse(
@@ -16,15 +15,13 @@ class LocationService {
       
       final response = await http.get(url, headers: {
         'Accept-Language': 'en',
-        'User-Agent': 'ZakatCalculatorApp/1.0', // Required by Nominatim policy
+        'User-Agent': 'ZakatCalculatorApp/1.0',
       }).timeout(const Duration(seconds: 5));
 
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
         return data.map((item) {
           final address = item['address'] as Map<String, dynamic>;
-          
-          // Construct a nice display name
           final cityName = address['city'] ?? address['town'] ?? address['village'] ?? address['municipality'] ?? address['state'];
           final countryName = address['country'];
           final displayName = cityName != null ? '$cityName, $countryName' : item['display_name'];
@@ -38,50 +35,40 @@ class LocationService {
         }).toList();
       }
     } catch (e) {
-      // Handle error or timeout
+      debugPrint("LocationService: Suggestion error: $e");
     }
     return [];
   }
 
-  Future<bool> isLocationServiceEnabled() async {
-    return await Geolocator.isLocationServiceEnabled();
-  }
-
-  Future<LocationPermission> checkPermission() async {
-    return await Geolocator.checkPermission();
-  }
-
-  Future<LocationPermission> requestPermission() async {
-    return await Geolocator.requestPermission();
-  }
-
   Future<Position?> getCurrentPosition() async {
-    final bool serviceEnabled = await isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      return null;
-    }
+    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) return null;
 
-    LocationPermission permission = await checkPermission();
+    LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
-      permission = await requestPermission();
-      if (permission == LocationPermission.denied) {
-        return null;
-      }
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) return null;
     }
 
-    if (permission == LocationPermission.deniedForever) {
-      return null;
-    }
+    if (permission == LocationPermission.deniedForever) return null;
 
     try {
+      // First try to get the last known position (very fast)
+      Position? lastKnown = await Geolocator.getLastKnownPosition();
+      
+      // Then try to get current position with high accuracy
       return await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 10),
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 8),
         ),
-      );
+      ).onError((error, stackTrace) {
+        if (lastKnown != null) return lastKnown;
+        throw error!;
+      });
     } catch (e) {
-      return null;
+      debugPrint("LocationService: GPS Error: $e");
+      return await Geolocator.getLastKnownPosition();
     }
   }
 
@@ -90,30 +77,26 @@ class LocationService {
       final List<Placemark> placemarks = await placemarkFromCoordinates(
         position.latitude,
         position.longitude,
-      ).timeout(const Duration(seconds: 5));
+      ).timeout(const Duration(seconds: 10));
 
       if (placemarks.isNotEmpty) {
         final Placemark place = placemarks[0];
-        
         final List<String> parts = [];
-        if (place.subLocality != null && place.subLocality!.isNotEmpty) {
-          parts.add(place.subLocality!);
-        }
+        
         if (place.locality != null && place.locality!.isNotEmpty) {
           parts.add(place.locality!);
+        } else if (place.subAdministrativeArea != null && place.subAdministrativeArea!.isNotEmpty) {
+          parts.add(place.subAdministrativeArea!);
         }
-        if (place.administrativeArea != null && place.administrativeArea!.isNotEmpty) {
-          parts.add(place.administrativeArea!);
-        }
-        if (parts.isEmpty && place.country != null && place.country!.isNotEmpty) {
+        
+        if (place.country != null && place.country!.isNotEmpty) {
           parts.add(place.country!);
         }
 
-        final locationName = parts.join(', ');
-        return locationName.isNotEmpty ? locationName : null;
+        return parts.isNotEmpty ? parts.join(', ') : "Unknown Location";
       }
     } catch (e) {
-      return null;
+      debugPrint("LocationService: Reverse geocode error: $e");
     }
     return null;
   }
@@ -124,13 +107,8 @@ class LocationService {
         position.latitude,
         position.longitude,
       ).timeout(const Duration(seconds: 5));
-
-      if (placemarks.isNotEmpty) {
-        return placemarks[0].isoCountryCode;
-      }
-    } catch (e) {
-      return null;
-    }
+      if (placemarks.isNotEmpty) return placemarks[0].isoCountryCode;
+    } catch (_) {}
     return null;
   }
 
@@ -146,7 +124,7 @@ class LocationService {
         };
       }
     } catch (e) {
-      return {'location': null, 'countryCode': null};
+      debugPrint("LocationService: Auto-detect failed: $e");
     }
     return {'location': null, 'countryCode': null};
   }

@@ -120,5 +120,11 @@
   "quran_verse": "Establish prayer and give zakah and bow with those who bow [in worship and obedience].",
   "quran_ref": "Quran 2:43",
   "hadith_text": "Narrated Ibn `Umar: The Prophet (ﷺ) said, “Islam is built on five (pillars): testifying that there is no god but Allah and that Muhammad is the Messenger of Allah; establishing prayer; paying zakat; performing Hajj; and fasting Ramadan.”",
-  "hadith_ref": "Sahih Bukhari 8"
+  "hadith_ref": "Sahih Bukhari 8",
+  "edit_rates": "Edit Rates",
+  "use_manual_rates": "Use Manual Rates",
+  "gold_rate": "Gold Rate",
+  "silver_rate": "Silver Rate",
+  "invalid_input": "Invalid input",
+  "save": "Save"
 }
