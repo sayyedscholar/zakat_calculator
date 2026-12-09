@@ -64,6 +64,16 @@ class DashboardScreen extends StatelessWidget {
     return "${format.format(amount)} $currency";
   }
 
+  // Rates are always per gram (24K gold / 999 silver), like the calculator.
+  String _formatRate(BuildContext context, double amount) {
+    final provider = Provider.of<AppProvider>(context, listen: false);
+    final currency = provider.metalRates?.currency ?? 'INR';
+    final format = NumberFormat.decimalPattern('en_IN');
+    format.maximumFractionDigits = 2;
+    format.minimumFractionDigits = 2;
+    return "${format.format(amount)} $currency/g";
+  }
+
   String _formatNumber(double number, {int decimalPlaces = 2}) {
     final format = NumberFormat.decimalPattern('en_IN');
     if (number == number.truncate()) {
@@ -605,7 +615,7 @@ class DashboardScreen extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                   textAlign: TextAlign.center),
               const SizedBox(height: 4),
-              Text(_formatCurrency(context, rate),
+              Text(_formatRate(context, rate),
                   style: const TextStyle(
                       fontSize: 16, fontWeight: FontWeight.bold))
             ])));
