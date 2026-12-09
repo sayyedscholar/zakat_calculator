@@ -37,11 +37,12 @@ class MetalRates {
     );
   }
 
-  // Current offline default rates (Updated for 2024/2025 realistic prices)
+  // Offline default rates, calibrated to the Indian retail benchmark
+  // (Goodreturns, 9 December 2026): 24K gold ₹13,102/g, silver ₹170/g.
   factory MetalRates.defaultRates() {
     return MetalRates(
-      goldRatePerGram: 7800.0,  // Realistic INR Gold Rate
-      silverRatePerGram: 95.0,  // Realistic INR Silver Rate
+      goldRatePerGram: 13102.0,
+      silverRatePerGram: 170.0,
       currency: 'INR',
       isOffline: true,
       lastUpdated: DateTime.now().subtract(const Duration(days: 1)),

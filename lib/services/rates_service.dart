@@ -7,31 +7,50 @@ import 'storage_service.dart';
 class RatesService {
   final StorageService _storageService = StorageService();
 
-  // API Key for goldapi.io
-  static const String _goldApiKey = 'goldapi-11ff6apsmlrweov3-io';
+  // ─── Data Sources ───────────────────────────────────────────────────────────
+  // gold-api.com: free, no API key, no rate limit, CORS enabled.
+  // It returns the spot price per troy ounce in the requested currency.
+  static const String _goldApiBase = 'https://api.gold-api.com/price';
+  static const String _fxBase = 'https://open.er-api.com/v6/latest/USD';
+  static const double _troyOunceGrams = 31.1035;
 
-  // ─── Offline Fallback Rates (Realistic 2024/2025) ──────────────────────────
+  // ─── Offline Fallback Rates (calibrated: 9 December 2026) ───────────────────
+  // INR values track the Indian retail benchmark (Goodreturns):
+  //   24K gold ₹13,102/g, 999 silver ₹170/g.
+  // Other currencies are international spot + local retail markup.
   static const Map<String, Map<String, double>> offlineRates = {
-    'INR': {'gold': 7800.0, 'silver': 95.0},
-    'USD': {'gold': 85.0, 'silver': 1.05},
-    'GBP': {'gold': 65.0, 'silver': 0.82},
-    'SAR': {'gold': 310.0, 'silver': 3.90},
-    'PKR': {'gold': 24000.0, 'silver': 300.0},
-    'AED': {'gold': 315.0, 'silver': 3.85},
-    'BDT': {'gold': 9500.0, 'silver': 120.0},
-    'MYR': {'gold': 375.0, 'silver': 4.6},
-    'IDR': {'gold': 1250000.0, 'silver': 15000.0},
-    'CAD': {'gold': 110.0, 'silver': 1.35},
-    'QAR': {'gold': 292.0, 'silver': 3.58},
-    'KWD': {'gold': 24.5, 'silver': 0.30},
-    'BHD': {'gold': 30.1, 'silver': 0.37},
-    'OMR': {'gold': 30.8, 'silver': 0.38},
+    'INR': {'gold': 13102.0, 'silver': 170.0},
+    'USD': {'gold': 127.54, 'silver': 1.61},
+    'GBP': {'gold': 98.06, 'silver': 1.24},
+    'SAR': {'gold': 478.27, 'silver': 6.05},
+    'PKR': {'gold': 35269.8, 'silver': 445.9},
+    'AED': {'gold': 468.38, 'silver': 5.92},
+    'BDT': {'gold': 15906.5, 'silver': 201.10},
+    'MYR': {'gold': 528.5, 'silver': 6.68},
+    'IDR': {'gold': 2342600.0, 'silver': 29620.0},
+    'CAD': {'gold': 181.76, 'silver': 2.30},
+    'QAR': {'gold': 464.25, 'silver': 5.87},
+    'KWD': {'gold': 39.37, 'silver': 0.50},
+    'BHD': {'gold': 47.95, 'silver': 0.61},
+    'OMR': {'gold': 49.04, 'silver': 0.62},
+    'AUD': {'gold': 194.00, 'silver': 2.45},
+    'SGD': {'gold': 164.93, 'silver': 2.09},
+    'TRY': {'gold': 6514.7, 'silver': 82.37},
+    'EGP': {'gold': 6884.3, 'silver': 87.03},
+    'EUR': {'gold': 117.43, 'silver': 1.48},
   };
 
-  // Indian Gold/Silver Retail Premiums (Duty + GST + Local Markup)
-  static const double goldRetailPremiumINR = 1.18;   // ~18% premium
-  static const double silverRetailPremiumINR = 1.22; // ~22% premium
+  // Retail markup applied on top of the international spot price.
+  // India: import duty + GST + local dealer premium (calibrated to Goodreturns,
+  // which is the source Google usually shows for "gold rate today").
+  // Other countries: a modest jewellery/coin premium over spot.
+  static const double _goldRetailPremiumINR = 1.17;
+  static const double _silverRetailPremiumINR = 1.26;
+  static const double _goldRetailPremium = 1.05;
+  static const double _silverRetailPremium = 1.10;
 
+  // City-level adjustments are small (state taxes/local levies). Gold only;
+  // Indian silver is treated as a single national rate.
   static const Map<String, double> indiaCityGoldAdjustment = {
     'mumbai': 0.0,
     'pune': -0.002,
@@ -90,86 +109,132 @@ class RatesService {
     String? cityName,
   }) async {
     try {
-      // Fetch Gold
-      final goldData = await _fetchFromGoldApi('XAU', currency);
-      
-      // Delay to avoid 429 Too Many Requests on free tier
-      await Future.delayed(const Duration(milliseconds: 800));
-      
-      // Fetch Silver
-      final silverData = await _fetchFromGoldApi('XAG', currency);
-
-      if (goldData != null && silverData != null) {
-        double goldPrice = _extractPrice(goldData, currency);
-        double silverPrice = _extractPrice(silverData, currency);
-
-        // Apply Retail Premiums
-        if (currency == 'INR') {
-          goldPrice *= goldRetailPremiumINR;
-          silverPrice *= silverRetailPremiumINR;
-        } else {
-          goldPrice *= 1.05;
-          silverPrice *= 1.10;
-        }
-
-        // Apply India city adjustment
-        if (currency == 'INR' && cityName != null) {
-          goldPrice *= (1 + getIndiaCityAdjustment(cityName));
-        }
-
-        final rates = MetalRates(
-          goldRatePerGram: goldPrice,
-          silverRatePerGram: silverPrice,
-          currency: currency,
-          location: cityName,
-          isOffline: false,
-        );
-        await _storageService.saveMetalRates(rates);
-        return rates;
-      } else {
-        throw Exception("API returned null for one or more metals");
+      final live = await _fetchLiveRates(currency, cityName: cityName);
+      if (live != null) {
+        await _storageService.saveMetalRates(live);
+        return live;
       }
     } catch (e) {
-      debugPrint("RatesService: Live update failed ($e). Falling back to offline.");
-      return _getOfflineRates(currency, cityName: cityName);
+      debugPrint('RatesService: live update failed ($e). Using fallback.');
     }
+    return _getOfflineRates(currency, cityName: cityName);
   }
 
-  double _extractPrice(Map<String, dynamic> data, String targetCurrency) {
-    // Get the price per gram (24k) from the response
-    double price = (data['price_gram_24k'] as num?)?.toDouble() ?? 
-                   (data['price_gram_24K'] as num?)?.toDouble() ??
-                   ((data['price'] as num).toDouble() / 31.1035);
+  Future<MetalRates?> _fetchLiveRates(
+    String currency, {
+    String? cityName,
+  }) async {
+    final target = currency.toUpperCase();
+    final gold = await _fetchSpot('XAU', target);
+    final silver = await _fetchSpot('XAG', target);
 
-    // Safety check: If API returned USD but we wanted something else (e.g. INR)
-    String responseCurrency = data['currency']?.toString().toUpperCase() ?? 'USD';
-    
-    if (responseCurrency != targetCurrency.toUpperCase()) {
-      debugPrint("Currency mismatch: Expected $targetCurrency but got $responseCurrency.");
+    double? goldPerGram;
+    double? silverPerGram;
+
+    if (gold != null &&
+        silver != null &&
+        gold.currency == target &&
+        silver.currency == target) {
+      goldPerGram = gold.perGram;
+      silverPerGram = silver.perGram;
+    } else {
+      // gold-api.com only quotes ~19 currencies directly. For the rest, get
+      // the USD spot price and convert with a free FX endpoint.
+      final goldUsd = gold?.currency == 'USD'
+          ? gold
+          : await _fetchSpot('XAU', 'USD');
+      final silverUsd = silver?.currency == 'USD'
+          ? silver
+          : await _fetchSpot('XAG', 'USD');
+      if (goldUsd == null || silverUsd == null) return null;
+
+      final fx = await _fetchUsdRate(target);
+      if (fx == null) return null;
+
+      goldPerGram = goldUsd.perGram * fx;
+      silverPerGram = silverUsd.perGram * fx;
     }
 
-    return price;
+    final isINR = target == 'INR';
+    goldPerGram *= isINR ? _goldRetailPremiumINR : _goldRetailPremium;
+    silverPerGram *= isINR ? _silverRetailPremiumINR : _silverRetailPremium;
+
+    // Reject obviously wrong data (e.g. API returns USD when INR was asked for)
+    if (!_isPlausible(goldPerGram, silverPerGram, target)) {
+      debugPrint(
+        'RatesService: rejected implausible rates for $target '
+        '(gold=$goldPerGram, silver=$silverPerGram)',
+      );
+      return null;
+    }
+
+    if (isINR && cityName != null) {
+      goldPerGram *= 1 + getIndiaCityAdjustment(cityName);
+    }
+
+    return MetalRates(
+      goldRatePerGram: goldPerGram,
+      silverRatePerGram: silverPerGram,
+      currency: target,
+      location: cityName,
+      isOffline: false,
+    );
   }
 
-  Future<Map<String, dynamic>?> _fetchFromGoldApi(String symbol, String currency) async {
+  Future<_SpotPrice?> _fetchSpot(String symbol, String currency) async {
     try {
-      final response = await http.get(
-        Uri.parse('https://www.goldapi.io/api/$symbol/$currency'),
-        headers: {
-          'x-access-token': _goldApiKey,
-          'Content-Type': 'application/json',
-        },
-      ).timeout(const Duration(seconds: 15));
+      final response = await http
+          .get(Uri.parse('$_goldApiBase/$symbol/${currency.toUpperCase()}'))
+          .timeout(const Duration(seconds: 12));
 
-      if (response.statusCode == 200) {
-        return json.decode(response.body);
-      } else {
-        debugPrint("GoldAPI Error ${response.statusCode}: ${response.body}");
+      if (response.statusCode != 200) {
+        debugPrint('gold-api.com ${response.statusCode}: ${response.body}');
+        return null;
+      }
+
+      final data = json.decode(response.body);
+      if (data is! Map || data['error'] != null) return null;
+
+      final pricePerOunce = (data['price'] as num?)?.toDouble();
+      final responseCurrency = data['currency']?.toString().toUpperCase();
+      if (pricePerOunce == null ||
+          pricePerOunce <= 0 ||
+          responseCurrency == null) {
+        return null;
+      }
+
+      return _SpotPrice(pricePerOunce / _troyOunceGrams, responseCurrency);
+    } catch (e) {
+      debugPrint('gold-api.com exception: $e');
+      return null;
+    }
+  }
+
+  Future<double?> _fetchUsdRate(String currency) async {
+    if (currency == 'USD') return 1.0;
+    try {
+      final response = await http
+          .get(Uri.parse(_fxBase))
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return null;
+
+      final data = json.decode(response.body);
+      final rates = data['rates'];
+      if (rates is Map) {
+        return (rates[currency] as num?)?.toDouble();
       }
     } catch (e) {
-      debugPrint("GoldAPI Exception: $e");
+      debugPrint('exchange rate exception: $e');
     }
     return null;
+  }
+
+  bool _isPlausible(double gold, double silver, String currency) {
+    final reference = offlineRates[currency] ?? offlineRates['USD']!;
+    return gold > reference['gold']! * 0.5 &&
+        gold < reference['gold']! * 2.0 &&
+        silver > reference['silver']! * 0.5 &&
+        silver < reference['silver']! * 2.0;
   }
 
   double getIndiaCityAdjustment(String cityName) {
@@ -225,39 +290,66 @@ class RatesService {
   }
 
   bool _isIndianCity(String lower) {
-    const indianKeywords = ['mumbai', 'delhi', 'bangalore', 'chennai', 'india'];
-    return indianKeywords.any((kw) => lower.contains(kw));
+    if (lower.contains('india')) return true;
+    return indiaCityGoldAdjustment.keys.any((city) => lower.contains(city));
   }
 
   String getCurrencyForCountry(String countryCode) {
     switch (countryCode.toUpperCase()) {
-      case 'IN': return 'INR';
-      case 'US': return 'USD';
-      case 'CA': return 'CAD';
-      case 'GB': return 'GBP';
-      case 'SA': return 'SAR';
-      case 'PK': return 'PKR';
-      case 'BD': return 'BDT';
-      case 'AE': return 'AED';
-      case 'KW': return 'KWD';
-      case 'QA': return 'QAR';
-      case 'BH': return 'BHD';
-      case 'OM': return 'OMR';
-      case 'AU': return 'AUD';
-      case 'MY': return 'MYR';
-      case 'ID': return 'IDR';
-      case 'SG': return 'SGD';
-      case 'TR': return 'TRY';
-      case 'EG': return 'EGP';
+      case 'IN':
+        return 'INR';
+      case 'US':
+        return 'USD';
+      case 'CA':
+        return 'CAD';
+      case 'GB':
+        return 'GBP';
+      case 'SA':
+        return 'SAR';
+      case 'PK':
+        return 'PKR';
+      case 'BD':
+        return 'BDT';
+      case 'AE':
+        return 'AED';
+      case 'KW':
+        return 'KWD';
+      case 'QA':
+        return 'QAR';
+      case 'BH':
+        return 'BHD';
+      case 'OM':
+        return 'OMR';
+      case 'AU':
+        return 'AUD';
+      case 'MY':
+        return 'MYR';
+      case 'ID':
+        return 'IDR';
+      case 'SG':
+        return 'SGD';
+      case 'TR':
+        return 'TRY';
+      case 'EG':
+        return 'EGP';
       case 'EU':
       case 'DE':
       case 'FR':
-      case 'IT': return 'EUR';
-      default: return 'USD';
+      case 'IT':
+        return 'EUR';
+      default:
+        return 'USD';
     }
   }
 
   MetalRates getLatestOfflineRates({String currency = 'INR'}) {
     return _getOfflineRates(currency);
   }
+}
+
+class _SpotPrice {
+  final double perGram;
+  final String currency;
+
+  const _SpotPrice(this.perGram, this.currency);
 }

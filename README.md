@@ -7,7 +7,7 @@ A comprehensive Islamic Zakat calculator built with Flutter, following the **Han
 ## ✨ Features
 
 ### 🕌 Islamic Excellence
-- **Hanafi Standard**: Nisab calculated on 595 grams of silver (more conservative, widely used)
+- **Hanafi Standard**: Nisab calculated on 612.36 grams of silver (52.5 tola, more conservative, widely used)
 - **Gold Nisab Display**: Shows value of 87.5g gold nisab at current market rate
 - **Quran & Hadith**: Home screen features Quran 2:43 and Bukhari Hadith on Zakat
 - **Bismillah Splash**: Dedicated startup screen with full Arabic Basmala
@@ -15,9 +15,9 @@ A comprehensive Islamic Zakat calculator built with Flutter, following the **Han
 ### 📈 Real-Time Market Rates
 - **Auto-update on startup**: Rates refresh automatically in the background when online
 - **Live gold & silver rates** via [gold-api.com](https://gold-api.com) — Free, no key required, no rate limits
-- **Real-time currency conversion** via [exchangerate-api.com](https://api.exchangerate-api.com) — USD → any local currency
+- **Real-time currency conversion** via [open.er-api.com](https://open.er-api.com) — USD → any local currency
 - **Purity breakdowns**: 24K, 22K, 18K, 14K gold + 99.9% silver
-- **Offline fallback**: Accurate rates (updated March 2026) used when no internet
+- **Offline fallback**: Accurate rates (updated December 2026) used when no internet
 
 ### 🌍 Global & Location-Aware
 - **Auto-detect location**: GPS-based location detection sets currency automatically (INR, USD, AED, SAR, GBP, PKR, and 15+ currencies)
@@ -103,10 +103,10 @@ lib/
 ```
 
 ### Rate Fetching Strategy
-1. **Primary**: `gold-api.com` → Real-time XAU/XAG price in USD (free, no key, no limits)
-2. **Currency conversion**: `exchangerate-api.com` → USD to local currency (free, ~1500 req/month)
-3. **India city adjustment**: Static factor map for 40+ Indian cities based on local state taxes
-4. **Offline fallback**: Pre-loaded accurate rates (March 2026 — INR gold ₹16,100/gram, silver ₹290/gram) stored locally
+1. **Spot price**: `gold-api.com` → real-time XAU/XAG price in the target currency (free, no key, no rate limit)
+2. **Currency conversion**: `open.er-api.com` → USD to local currency, used for the currencies gold-api.com does not quote directly (free)
+3. **India retail calibration**: import duty + GST + dealer premium applied to spot, then city-level adjustment for 40+ Indian cities
+4. **Offline fallback**: Pre-loaded rates (December 2026 — INR gold ₹13,102/gram, silver ₹170/gram) stored locally
 
 ---
 
