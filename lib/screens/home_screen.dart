@@ -634,6 +634,10 @@ class DashboardScreen extends StatelessWidget {
       label = 'Offline';
       color = Colors.red;
       icon = Icons.cloud_off;
+    } else if (!provider.isOnline || (provider.metalRates?.isCached ?? false)) {
+      label = 'Cached';
+      color = Colors.orange;
+      icon = Icons.cloud_off;
     } else {
       label = 'Live';
       color = Colors.green;

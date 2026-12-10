@@ -14,8 +14,9 @@ A comprehensive Islamic Zakat calculator built with Flutter, following the **Han
 
 ### 📈 Real-Time Market Rates
 - **Auto-update on startup**: Rates refresh automatically in the background when online
-- **Live gold & silver rates** via [gold-api.com](https://gold-api.com) — Free, no key required, no rate limits
-- **Real-time currency conversion** via [open.er-api.com](https://open.er-api.com) — USD → any local currency
+- **India rates** from the [IBJA](https://www.ibjarates.com/) benchmark (via `api.dharun.dev`) - India's official bullion rate, so it tracks Google/Goodreturns closely
+- **International rates** via [gold-api.com](https://gold-api.com) - Free, no key required, no rate limits
+- **Real-time currency conversion** via [open.er-api.com](https://open.er-api.com) - USD → any local currency
 - **Purity breakdowns**: 24K, 22K, 18K, 14K gold + 99.9% silver
 - **Offline fallback**: Accurate rates (updated December 2026) used when no internet
 
@@ -103,10 +104,10 @@ lib/
 ```
 
 ### Rate Fetching Strategy
-1. **Spot price**: `gold-api.com` → real-time XAU/XAG price in the target currency (free, no key, no rate limit)
-2. **Currency conversion**: `open.er-api.com` → USD to local currency, used for the currencies gold-api.com does not quote directly (free)
-3. **India retail calibration**: import duty + GST + dealer premium applied to spot, then city-level adjustment for 40+ Indian cities
-4. **Offline fallback**: Pre-loaded rates (December 2026 — INR gold ₹13,102/gram, silver ₹170/gram) stored locally
+1. **India**: `api.dharun.dev` → IBJA's official 999 gold/silver benchmark (published AM/PM). A small calibrated markup (~1.8% gold, ~9.2% silver) converts it to the retail figure Google/Goodreturns shows, then city-level adjustment is applied for 40+ Indian cities.
+2. **Fallback / other countries**: `gold-api.com` → real-time XAU/XAG spot in the target currency (free, no key, no rate limit)
+3. **Currency conversion**: `open.er-api.com` → USD to local currency, used for the currencies gold-api.com does not quote directly (free)
+4. **Offline cache**: The last successful live rates are saved and shown when offline; a static Dec 2026 fallback (INR gold ₹13,102/gram, silver ₹170/gram) is used only on first run with no cached data.
 
 ---
 

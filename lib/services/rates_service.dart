@@ -8,6 +8,11 @@ class RatesService {
   final StorageService _storageService = StorageService();
 
   // ─── Data Sources ───────────────────────────────────────────────────────────
+  // IBJA (via api.dharun.dev): India's official bullion benchmark, published
+  // twice a day (AM/PM) by the India Bullion and Jewellers Association. This is
+  // the domestic source Google/Goodreturns are built on, so it tracks them far
+  // better than converting an international spot price. Free, no API key, CORS *.
+  static const String _ibjaBase = 'https://api.dharun.dev/v1/bullion';
   // gold-api.com: free, no API key, no rate limit, CORS enabled.
   // It returns the spot price per troy ounce in the requested currency.
   static const String _goldApiBase = 'https://api.gold-api.com/price';
@@ -40,7 +45,15 @@ class RatesService {
     'EUR': {'gold': 117.43, 'silver': 1.48},
   };
 
-  // Retail markup applied on top of the international spot price.
+  // IBJA publishes the pure benchmark (no GST, no making charges). The retail
+  // figure Goodreturns/Google shows sits a stable margin above it. These factors
+  // were calibrated on 9 Dec 2026: IBJA gold ₹12,870/g and silver ₹155.65/g
+  // correspond to the retail ₹13,102/g and ₹170/g people see on Google.
+  static const double _indiaGoldMarkupFromIBJA = 1.018;
+  static const double _indiaSilverMarkupFromIBJA = 1.092;
+
+  // Retail markup applied on top of the international spot price. Used only
+  // when the IBJA/domestic feed is unavailable.
   // India: import duty + GST + local dealer premium (calibrated to Goodreturns,
   // which is the source Google usually shows for "gold rate today").
   // Other countries: a modest jewellery/coin premium over spot.
@@ -115,7 +128,31 @@ class RatesService {
         return live;
       }
     } catch (e) {
-      debugPrint('RatesService: live update failed ($e). Using fallback.');
+      debugPrint('RatesService: live update failed ($e). Using saved rates.');
+    }
+    return _cachedOrDefault(currency, cityName: cityName);
+  }
+
+  // When the network is unavailable, keep showing the last live rates we
+  // fetched instead of replacing them with the static fallback values.
+  Future<MetalRates> _cachedOrDefault(
+    String currency, {
+    String? cityName,
+  }) async {
+    try {
+      final cached = await _storageService.getMetalRates();
+      if (cached != null &&
+          !cached.isOffline &&
+          cached.goldRatePerGram > 0 &&
+          cached.silverRatePerGram > 0 &&
+          cached.currency.toUpperCase() == currency.toUpperCase()) {
+        return cached.copyWith(
+          isCached: true,
+          location: cityName ?? cached.location,
+        );
+      }
+    } catch (_) {
+      // Fall through to the static fallback.
     }
     return _getOfflineRates(currency, cityName: cityName);
   }
@@ -125,6 +162,31 @@ class RatesService {
     String? cityName,
   }) async {
     final target = currency.toUpperCase();
+
+    // India: use the domestic IBJA benchmark first. It already includes import
+    // duty and local market conditions, so it matches Goodreturns/Google much
+    // more closely than converting an international spot price.
+    if (target == 'INR') {
+      final ibja = await _fetchIBJARates();
+      if (ibja != null) {
+        var goldPerGram = ibja['gold']! * _indiaGoldMarkupFromIBJA;
+        final silverPerGram = ibja['silver']! * _indiaSilverMarkupFromIBJA;
+        if (cityName != null) {
+          goldPerGram *= 1 + getIndiaCityAdjustment(cityName);
+        }
+        if (_isPlausible(goldPerGram, silverPerGram, target)) {
+          return MetalRates(
+            goldRatePerGram: goldPerGram,
+            silverRatePerGram: silverPerGram,
+            currency: target,
+            location: cityName,
+            isOffline: false,
+          );
+        }
+      }
+      // Fall through to the spot-based calculation if IBJA is unavailable.
+    }
+
     final gold = await _fetchSpot('XAU', target);
     final silver = await _fetchSpot('XAG', target);
 
@@ -179,6 +241,55 @@ class RatesService {
       location: cityName,
       isOffline: false,
     );
+  }
+
+  // Reads the latest IBJA 999 gold and 999 silver per-gram rate. IBJA publishes
+  // an AM and a PM session; we always prefer PM (the day's closing benchmark).
+  Future<Map<String, double>?> _fetchIBJARates() async {
+    try {
+      final response = await http
+          .get(Uri.parse(_ibjaBase))
+          .timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) {
+        debugPrint('IBJA ${response.statusCode}: ${response.body}');
+        return null;
+      }
+
+      final data = json.decode(response.body);
+      if (data is! Map) return null;
+      final inner = data['data'];
+      final rates = inner is Map ? inner['rates'] : null;
+      if (rates is! List) return null;
+
+      double? gold;
+      double? silver;
+      var goldRank = -1;
+      var silverRank = -1;
+
+      for (final entry in rates) {
+        if (entry is! Map) continue;
+        final metal = entry['metal']?.toString().toLowerCase();
+        final purity = entry['purity']?.toString();
+        final perGram = (entry['perGram'] as num?)?.toDouble();
+        if (perGram == null || perGram <= 0 || purity != '999') continue;
+
+        // PM should win over AM regardless of list order.
+        final rank = entry['session']?.toString().toUpperCase() == 'PM' ? 1 : 0;
+        if (metal == 'gold' && rank >= goldRank) {
+          gold = perGram;
+          goldRank = rank;
+        } else if (metal == 'silver' && rank >= silverRank) {
+          silver = perGram;
+          silverRank = rank;
+        }
+      }
+
+      if (gold == null || silver == null) return null;
+      return {'gold': gold, 'silver': silver};
+    } catch (e) {
+      debugPrint('IBJA fetch failed: $e');
+      return null;
+    }
   }
 
   Future<_SpotPrice?> _fetchSpot(String symbol, String currency) async {

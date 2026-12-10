@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -23,6 +24,8 @@ class AppProvider with ChangeNotifier {
   List<ZakatCalculation> _savedCalculations = [];
   bool _isLoading = false;
   bool _notificationsEnabled = true;
+  bool _isOnline = true;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   int _selectedIndex = 0;
   bool? _isFirstLaunchValue;
   bool _isInitialized = false;
@@ -40,6 +43,7 @@ class AppProvider with ChangeNotifier {
   List<ZakatCalculation> get savedCalculations => _savedCalculations;
   bool get isLoading => _isLoading;
   bool get notificationsEnabled => _notificationsEnabled;
+  bool get isOnline => _isOnline;
   int get selectedIndex => _selectedIndex;
   bool? get isFirstLaunchValue => _isFirstLaunchValue;
   bool get isInitialized => _isInitialized;
@@ -54,14 +58,33 @@ class AppProvider with ChangeNotifier {
       if (savedLanguage != null) _locale = Locale(savedLanguage);
       
       _isInitialized = true;
+
+      try {
+        final connectivityResult = await Connectivity().checkConnectivity();
+        _isOnline = connectivityResult.any((r) => r != ConnectivityResult.none);
+      } catch (_) {}
+
+      _connectivitySubscription ??=
+          Connectivity().onConnectivityChanged.listen((results) {
+        final online = results.any((r) => r != ConnectivityResult.none);
+        final wasOnline = _isOnline;
+        _isOnline = online;
+        notifyListeners();
+        if (online && !wasOnline) updateMetalRates(silent: true);
+      });
+
       notifyListeners();
 
       _useManualRates = await _storageService.getUseManualRates();
       _manualRates = await _storageService.getManualMetalRates();
       _metalRates = await _storageService.getMetalRates();
-      
-      if (_metalRates == null) {
-        _metalRates = _ratesService.getLatestOfflineRates();
+
+      // Keep the last live rates for offline use. Only replace them when there
+      // is no saved live rate, or the saved value is an old static fallback.
+      if (_metalRates == null || _metalRates!.isOffline) {
+        _metalRates = _ratesService.getLatestOfflineRates(
+          currency: _metalRates?.currency ?? 'INR',
+        );
         await _storageService.saveMetalRates(_metalRates!);
       }
 
@@ -84,9 +107,10 @@ class AppProvider with ChangeNotifier {
   Future<void> _autoUpdateRatesIfOnline() async {
     try {
       final connectivityResult = await Connectivity().checkConnectivity();
-      final isOnline = connectivityResult.any((r) => r != ConnectivityResult.none);
+      final online = connectivityResult.any((r) => r != ConnectivityResult.none);
+      _isOnline = online;
 
-      if (isOnline) {
+      if (online) {
         if (_location == null && _countryCode == null) {
           await _trySilentLocationDetect();
         }
@@ -94,6 +118,8 @@ class AppProvider with ChangeNotifier {
             DateTime.now().difference(_metalRates!.lastUpdated).inHours >= 8;
 
         if (cacheStale) await updateMetalRates(silent: true);
+      } else {
+        notifyListeners();
       }
     } catch (_) {}
   }
@@ -121,11 +147,16 @@ class AppProvider with ChangeNotifier {
       String currency = manualCurrency ?? _resolveCurrency();
       final cityName = _extractCityName(_location);
 
-      _metalRates = await _ratesService.fetchCurrentRates(
+      final rates = await _ratesService.fetchCurrentRates(
         currency: currency,
         cityName: cityName,
       );
-      await _storageService.saveMetalRates(_metalRates!);
+      _metalRates = rates;
+
+      // Never replace a good cached live rate with a static fallback.
+      if (!rates.isOffline && !rates.isCached) {
+        await _storageService.saveMetalRates(rates);
+      }
 
       if (!silent) _isLoading = false;
       notifyListeners();
@@ -266,5 +297,11 @@ class AppProvider with ChangeNotifier {
     _isFirstLaunchValue = false;
     await _storageService.setFirstLaunchDone();
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _connectivitySubscription?.cancel();
+    super.dispose();
   }
 }

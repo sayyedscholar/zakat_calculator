@@ -5,6 +5,7 @@ class MetalRates {
   final DateTime lastUpdated;
   final String? location; // City/location this rate applies to
   final bool isOffline; // Whether these are live or fallback rates
+  final bool isCached; // Showing the last saved live rate (offline)
 
   MetalRates({
     required this.goldRatePerGram,
@@ -13,7 +14,28 @@ class MetalRates {
     DateTime? lastUpdated,
     this.location,
     this.isOffline = false,
+    this.isCached = false,
   }) : lastUpdated = lastUpdated ?? DateTime.now();
+
+  MetalRates copyWith({
+    double? goldRatePerGram,
+    double? silverRatePerGram,
+    String? currency,
+    DateTime? lastUpdated,
+    String? location,
+    bool? isOffline,
+    bool? isCached,
+  }) {
+    return MetalRates(
+      goldRatePerGram: goldRatePerGram ?? this.goldRatePerGram,
+      silverRatePerGram: silverRatePerGram ?? this.silverRatePerGram,
+      currency: currency ?? this.currency,
+      lastUpdated: lastUpdated ?? this.lastUpdated,
+      location: location ?? this.location,
+      isOffline: isOffline ?? this.isOffline,
+      isCached: isCached ?? this.isCached,
+    );
+  }
 
   Map<String, dynamic> toJson() {
     return {
@@ -23,6 +45,7 @@ class MetalRates {
       'lastUpdated': lastUpdated.toIso8601String(),
       'location': location,
       'isOffline': isOffline,
+      'isCached': isCached,
     };
   }
 
@@ -34,6 +57,7 @@ class MetalRates {
       lastUpdated: DateTime.tryParse(json['lastUpdated'] ?? '') ?? DateTime.now(),
       location: json['location'],
       isOffline: json['isOffline'] ?? false,
+      isCached: json['isCached'] ?? false,
     );
   }
 
