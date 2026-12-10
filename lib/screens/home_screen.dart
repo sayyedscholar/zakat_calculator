@@ -5,9 +5,11 @@ import 'dart:async';
 import '../models/zakat_calculation.dart';
 import '../providers/app_provider.dart';
 import '../services/localization_service.dart';
+import '../services/hijri_service.dart';
 import '../widgets/islamic_quotes_carousel.dart';
 import 'calculator_screen.dart';
 import 'settings_screen.dart';
+import 'tools_screen.dart';
 import 'about_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -20,6 +22,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final List<Widget> _screens = [
     const DashboardScreen(),
     const CalculatorScreen(),
+    const ToolsScreen(),
     const SettingsScreen(),
     const AboutScreen()
   ];
@@ -42,6 +45,9 @@ class _HomeScreenState extends State<HomeScreen> {
           BottomNavigationBarItem(
               icon: const Icon(Icons.calculate),
               label: 'calculate'.tr(context)),
+          BottomNavigationBarItem(
+              icon: const Icon(Icons.widgets),
+              label: 'tools'.tr(context)),
           BottomNavigationBarItem(
               icon: const Icon(Icons.settings),
               label: 'settings'.tr(context)),
@@ -309,6 +315,21 @@ class DashboardScreen extends StatelessWidget {
                         Text('based_on'.tr(context),
                             style: const TextStyle(
                                 color: Colors.white, fontSize: 14)),
+                        const SizedBox(height: 6),
+                        Row(children: [
+                          const Icon(Icons.calendar_today,
+                              color: Colors.white70, size: 14),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              HijriDate.fromGregorian(DateTime.now())
+                                  .format(Localizations.localeOf(context)
+                                      .languageCode),
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 12),
+                            ),
+                          ),
+                        ]),
                         if (provider.location != null) ...[
                           const SizedBox(height: 8),
                           Row(children: [
@@ -502,6 +523,8 @@ class DashboardScreen extends StatelessWidget {
                                     await provider.autoDetectLocation();
                                   }))),
               const SizedBox(height: 24),
+              if (provider.hawlRecord != null && provider.hawlRecord!.isDue)
+                _buildHawlBanner(context),
               _buildReligiousContent(context),
               const SizedBox(height: 24),
             ],
@@ -511,6 +534,25 @@ class DashboardScreen extends StatelessWidget {
 
   Widget _buildReligiousContent(BuildContext context) {
     return const IslamicQuotesCarousel();
+  }
+
+  Widget _buildHawlBanner(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Card(
+        color: Colors.green.withValues(alpha: 0.12),
+        child: ListTile(
+          leading: const Icon(Icons.celebration, color: Colors.green),
+          title: Text('hawl_due_now'.tr(context),
+              style: const TextStyle(
+                  fontWeight: FontWeight.bold, color: Colors.green)),
+          subtitle: Text('hawl_banner_help'.tr(context)),
+          trailing: const Icon(Icons.chevron_right, color: Colors.green),
+          onTap: () => Provider.of<AppProvider>(context, listen: false)
+              .setSelectedIndex(2),
+        ),
+      ),
+    );
   }
 
   Widget _buildNisabInfoRow(BuildContext context, String title, double grams, double tola, double amount, IconData icon, Color iconColor) {
@@ -557,19 +599,19 @@ class DashboardScreen extends StatelessWidget {
     IconData icon;
 
     if (provider.useManualRates) {
-      label = 'Manual';
+      label = 'manual'.tr(context);
       color = Colors.orange;
       icon = Icons.edit_note;
     } else if (provider.metalRates?.isOffline ?? true) {
-      label = 'Offline';
+      label = 'offline'.tr(context);
       color = Colors.red;
       icon = Icons.cloud_off;
     } else if (!provider.isOnline || (provider.metalRates?.isCached ?? false)) {
-      label = 'Cached';
+      label = 'cached'.tr(context);
       color = Colors.orange;
       icon = Icons.cloud_off;
     } else {
-      label = 'Live';
+      label = 'live'.tr(context);
       color = Colors.green;
       icon = Icons.cloud_done;
     }
