@@ -5,6 +5,7 @@ import 'dart:async';
 import '../models/zakat_calculation.dart';
 import '../providers/app_provider.dart';
 import '../services/localization_service.dart';
+import '../widgets/islamic_quotes_carousel.dart';
 import 'calculator_screen.dart';
 import 'settings_screen.dart';
 import 'about_screen.dart';
@@ -509,78 +510,7 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildReligiousContent(BuildContext context) {
-    return Column(
-      children: [
-        Card(
-          elevation: 2,
-          margin: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(Icons.menu_book, color: Colors.teal, size: 24),
-                const SizedBox(height: 12),
-                Text(
-                  'quran_verse'.tr(context),
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontStyle: FontStyle.italic,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'quran_ref'.tr(context),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey[600],
-                    fontWeight: FontWeight.bold,
-                  ),
-                  textAlign: TextAlign.right,
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Card(
-          elevation: 2,
-          margin: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(Icons.format_quote, color: Colors.teal, size: 24),
-                const SizedBox(height: 12),
-                Text(
-                  'hadith_text'.tr(context),
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontStyle: FontStyle.italic,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'hadith_ref'.tr(context),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey[600],
-                    fontWeight: FontWeight.bold,
-                  ),
-                  textAlign: TextAlign.right,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
+    return const IslamicQuotesCarousel();
   }
 
   Widget _buildNisabInfoRow(BuildContext context, String title, double grams, double tola, double amount, IconData icon, Color iconColor) {
