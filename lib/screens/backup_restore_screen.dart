@@ -100,7 +100,10 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
   Future<void> _paste() async {
     String? text;
     try {
-      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      // Browser clipboard reads can wait on a permission prompt that never
+      // appears, so never let the button hang without feedback.
+      final data = await Clipboard.getData(Clipboard.kTextPlain)
+          .timeout(const Duration(seconds: 2), onTimeout: () => null);
       text = data?.text;
     } catch (_) {
       text = null;
