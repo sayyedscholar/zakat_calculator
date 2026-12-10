@@ -14,7 +14,7 @@ class AboutScreen extends StatelessWidget {
             child: Column(children: [
               Container(padding: const EdgeInsets.all(20), decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: const Icon(Icons.mosque, size: 64, color: Colors.teal)),
               const SizedBox(height: 16), Text('app_name'.tr(context), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
-              const SizedBox(height: 8), Text('${'version'.tr(context)}: 1.0.0', style: const TextStyle(color: Colors.white70, fontSize: 14)),
+              const SizedBox(height: 8), Text('${'version'.tr(context)}: 1.3.0', style: const TextStyle(color: Colors.white70, fontSize: 14)),
             ]),
           ),
           const SizedBox(height: 24),

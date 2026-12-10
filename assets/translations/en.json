@@ -247,5 +247,8 @@
   "offline_rates_used": "Offline rates used",
   "manual_rates_used": "Manual rates used",
   "close": "Close",
-  "hawl_reset_confirm": "This clears the saved Hawl start date. Your other data stays on this device."
+  "hawl_reset_confirm": "This clears the saved Hawl start date. Your other data stays on this device.",
+  "copy_failed": "Could not copy — long-press to select the text instead",
+  "copy_manual_hint": "Automatic copy was blocked by the browser. Select the text below and copy it manually.",
+  "paste_failed": "Nothing to paste — copy your backup text first, or type it in"
 }

@@ -146,7 +146,11 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                     subtitle: Text('personal_jewelry_help'.tr(context),
                         style: const TextStyle(fontSize: 11)),
                     value: _goldExempt,
-                    onChanged: (value) => setState(() => _goldExempt = value),
+                    onChanged: (value) {
+                      setState(() => _goldExempt = value);
+                      Provider.of<AppProvider>(context, listen: false)
+                          .setJewelryExempt(value);
+                    },
                   ),
 
                   _buildSectionHeader(_weightSectionLabel(context, 'silver')),

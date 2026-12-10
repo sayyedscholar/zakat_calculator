@@ -70,7 +70,19 @@ class _IslamicQuotesCarouselState extends State<IslamicQuotesCarousel> {
       ..writeln()
       ..write('\u2014 ${quote.referenceFor(languageCode)}');
 
-    await Clipboard.setData(ClipboardData(text: buffer.toString()));
+    try {
+      await Clipboard.setData(ClipboardData(text: buffer.toString()));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('copy_failed'.tr(context)),
+          duration: const Duration(seconds: 3),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

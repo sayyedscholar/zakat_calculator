@@ -53,23 +53,38 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
         title: Text('export_data'.tr(context)),
         content: SizedBox(
           width: 520,
-          child: SingleChildScrollView(
-            child: SelectableText(
-              data,
-              style: const TextStyle(fontSize: 12),
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('copy_manual_hint'.tr(context),
+                  style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 8),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    data,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         actions: [
           TextButton(
             onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
-              final message = 'backup_copied'.tr(context);
+              final okMessage = 'backup_copied'.tr(context);
+              final failMessage = 'copy_failed'.tr(context);
               try {
                 await Clipboard.setData(ClipboardData(text: data));
                 messenger.showSnackBar(SnackBar(
-                    content: Text(message), backgroundColor: Colors.green));
-              } catch (_) {}
+                    content: Text(okMessage), backgroundColor: Colors.green));
+              } catch (_) {
+                messenger.showSnackBar(SnackBar(
+                    content: Text(failMessage), backgroundColor: Colors.red));
+              }
             },
             child: Text('copy'.tr(context)),
           ),
@@ -83,11 +98,23 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
   }
 
   Future<void> _paste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    if (!mounted) return;
-    if (data?.text != null) {
-      _importController.text = data!.text!;
+    String? text;
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      text = data?.text;
+    } catch (_) {
+      text = null;
     }
+    if (!mounted) return;
+    if (text == null || text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text('paste_failed'.tr(context)),
+            backgroundColor: Colors.red),
+      );
+      return;
+    }
+    _importController.text = text;
   }
 
   Future<void> _restore() async {
